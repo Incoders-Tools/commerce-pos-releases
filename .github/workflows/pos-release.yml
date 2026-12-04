@@ -32,6 +32,10 @@ on:
         description: "Publish even if no POS code changed since the channel's newest release"
         type: boolean
         default: false
+      source_ref:
+        description: "stable only: the commit production serves (empty = main). Refused unless production serves it."
+        type: string
+        default: ""
   schedule:
     - cron: "0 7 * * *" # daily 07:00 UTC = 04:00 in Argentina: pilot, only when staging has unpublished POS code
 
@@ -65,14 +69,30 @@ jobs:
             exit 1
           }
 
-      - name: Check out the POS source (staging for pilot, main for stable)
+      # owner-round-2026-12-04 S5: production runs the commit staging served when it was deployed from the PC (main is
+      # not updated while GitHub usage is evaluated), so a stable release may be built from that commit (source_ref).
+      - name: Check out the POS source (staging for pilot; main or the production commit for stable)
         uses: actions/checkout@v4
         with:
           repository: Incoders-Tools/incoders-commerce
-          ref: ${{ (github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && 'main' || 'staging' }}
+          ref: ${{ (github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && (inputs.source_ref != '' && inputs.source_ref || 'main') || 'staging' }}
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: A stable release from a commit only when production serves that commit
+        if: github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && inputs.source_ref != ''
+        shell: pwsh
+        env:
+          PRODUCTION_VERSION_URL: https://app.vaca-verde.com.ar/health/version
+        run: |
+          $source = (git rev-parse HEAD).Trim()
+          $served = (Invoke-RestMethod -Uri $env:PRODUCTION_VERSION_URL -TimeoutSec 20).commit
+          if ($served -ne $source) {
+            Write-Output "::error::Production serves '$served', not $source: a stable release is built only from the commit production serves."
+            exit 1
+          }
+          Write-Host "Production serves $source: building the stable release from it."
 
       - name: Decide whether there is POS code to publish
         id: decide
