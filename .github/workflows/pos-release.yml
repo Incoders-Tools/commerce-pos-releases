@@ -33,7 +33,7 @@ on:
         type: boolean
         default: false
       source_ref:
-        description: "stable only: the commit production serves (empty = main). Refused unless production serves it."
+        description: "stable only: a commit whose server code production serves (empty = main); deploy/pos-stable-release.sh"
         type: string
         default: ""
   schedule:
@@ -80,19 +80,33 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: A stable release from a commit only when production serves that commit
+      # owner-round-2026-12-04 S5/S9: a POS-only change never redeploys the server, so production keeps serving an older
+      # commit. A stable release may then come from a descendant of that commit that changes no server path (the list is
+      # DEPLOYED_PATHS of deploy/push-staging.sh); a server change reaches production first (production-deploy-local.sh).
+      - name: A stable release only from production's server code
         if: github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && inputs.source_ref != ''
         shell: pwsh
         env:
           PRODUCTION_VERSION_URL: https://app.vaca-verde.com.ar/health/version
+          DEPLOYED_PATHS: '^(src/Commerce\.(Cloud\.Api|Domain|Application|BranchNode|Web|Migrator)/|deploy/db/(migrations|seeds/organizations)/|Dockerfile$|\.github/workflows/staging-image\.yml$|\.github/scripts/deploy-image\.sh$)'
         run: |
           $source = (git rev-parse HEAD).Trim()
-          $served = (Invoke-RestMethod -Uri $env:PRODUCTION_VERSION_URL -TimeoutSec 20).commit
-          if ($served -ne $source) {
-            Write-Output "::error::Production serves '${served}', not ${source}: a stable release is built only from the commit production serves."
+          $served = "$((Invoke-RestMethod -Uri $env:PRODUCTION_VERSION_URL -TimeoutSec 20).commit)".Trim()
+          if ($served -eq $source) {
+            Write-Host "Production serves ${source}: building the stable release from it."
+            exit 0
+          }
+          git merge-base --is-ancestor $served $source 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::error::${source} does not descend from ${served}, the commit production serves: a stable release is built only from production's server code."
             exit 1
           }
-          Write-Host "Production serves ${source}: building the stable release from it."
+          $server = @(git diff --name-only $served $source | Where-Object { $_ -match $env:DEPLOYED_PATHS })
+          if ($server.Count -gt 0) {
+            Write-Output "::error::$($server.Count) server file(s) changed since ${served}, the commit production serves (first: $($server[0])): deploy ${source} to production first (deploy/production-deploy-local.sh)."
+            exit 1
+          }
+          Write-Host "Production serves ${served}; ${source} descends from it and changes no server path: building the stable release from it."
 
       - name: Decide whether there is POS code to publish
         id: decide
