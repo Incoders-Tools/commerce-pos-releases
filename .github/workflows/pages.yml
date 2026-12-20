@@ -2,7 +2,7 @@ name: Pages
 
 # Publishes the POS download page in `site/` to GitHub Pages
 # (https://incoders-tools.github.io/commerce-pos-releases/).
-# Source of truth: deploy/pos-download-site/ in incoders-commerce; this file is copied to
+# Source of truth: deploy/pos-download-site/ in Incoders-Tools/vaca-verde; this file is copied to
 # .github/workflows/pages.yml of Incoders-Tools/commerce-pos-releases.
 on:
   push:
