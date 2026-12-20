@@ -2,7 +2,7 @@ name: POS Release
 
 # Builds, signs and publishes the Commerce POS from the private source repository, in THIS public repository, where
 # GitHub Actions minutes are free (odd/tasks/ci-minutes-and-pos-auto-release T2, owner S1-S3, 2026-11-14).
-# Source of truth: deploy/pos-release-public/pos-release.yml in Incoders-Tools/incoders-commerce; this file is copied
+# Source of truth: deploy/pos-release-public/pos-release.yml in Incoders-Tools/vaca-verde; this file is copied
 # to .github/workflows/pos-release.yml of Incoders-Tools/commerce-pos-releases (deploy/pos-release-public/README.md).
 #
 # Who starts it (nothing else can: no push or pull request trigger, so a fork can never reach the secrets):
@@ -15,7 +15,7 @@ name: POS Release
 # source commit it was built from ("Source commit: <sha>"); "force" publishes anyway.
 #
 # Secrets of this repository (Settings > Secrets and variables > Actions):
-#   SOURCE_DEPLOY_KEY          private half of a READ-ONLY deploy key of Incoders-Tools/incoders-commerce
+#   SOURCE_DEPLOY_KEY          private half of a READ-ONLY deploy key of Incoders-Tools/vaca-verde
 #   POS_SIGNING_PFX_BASE64     base64 of the code-signing PFX (the certificate terminals pin)
 #   POS_SIGNING_PFX_PASSWORD   its password
 # Variable (optional): POS_CLOUD_API_BASE_URL_STABLE, the production address baked into the package once it is live.
@@ -65,7 +65,7 @@ jobs:
           SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SOURCE_DEPLOY_KEY)) {
-            Write-Output "::error::Missing secret SOURCE_DEPLOY_KEY of this repository (deploy/pos-release-public/README.md in incoders-commerce)."
+            Write-Output "::error::Missing secret SOURCE_DEPLOY_KEY of this repository (deploy/pos-release-public/README.md in Incoders-Tools/vaca-verde)."
             exit 1
           }
 
@@ -74,7 +74,7 @@ jobs:
       - name: Check out the POS source (staging for pilot; main or the production commit for stable)
         uses: actions/checkout@v4
         with:
-          repository: Incoders-Tools/incoders-commerce
+          repository: Incoders-Tools/vaca-verde
           ref: ${{ (github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && (inputs.source_ref != '' && inputs.source_ref || 'main') || 'staging' }}
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
           fetch-depth: 0
@@ -145,7 +145,7 @@ jobs:
           $missing = @('POS_SIGNING_PFX_BASE64', 'POS_SIGNING_PFX_PASSWORD' |
             Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
           foreach ($name in $missing) {
-            Write-Output "::error::Missing secret $name of this repository (deploy/pos-release-public/README.md in incoders-commerce)."
+            Write-Output "::error::Missing secret $name of this repository (deploy/pos-release-public/README.md in Incoders-Tools/vaca-verde)."
           }
           if ($missing) { exit 1 }
 
